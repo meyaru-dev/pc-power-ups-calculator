@@ -1,0 +1,796 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="data:," />
+    <title>PC消費電力・UPS計算機</title>
+    <style>
+      :root {
+        --ink: #16181a;
+        --ink-sub: #4c5157;
+        --ink-faint: #767c83;
+        --line: #c9ccd0;
+        --line-soft: #e3e5e8;
+        --panel: #f4f5f6;
+        --bg: #ffffff;
+        --sans: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", "Noto Sans JP", "Meiryo", sans-serif;
+      }
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 15px;
+        line-height: 1.65;
+      }
+      .num { font-variant-numeric: tabular-nums; }
+      main { max-width: 880px; margin: 0 auto; padding: 28px 20px 64px; }
+
+      /* ---------- header ---------- */
+      h1 { font-size: 26px; line-height: 1.35; margin: 0 0 8px; letter-spacing: .01em; }
+      .lead { color: var(--ink-sub); margin: 0 0 4px; max-width: 42em; }
+      .lead strong { color: var(--ink); }
+
+      /* ---------- sections ---------- */
+      section { border-top: 2px solid var(--ink); margin-top: 36px; padding-top: 18px; }
+      h2 { font-size: 17px; margin: 0 0 14px; }
+      h2 .step { color: var(--ink-faint); font-weight: 400; margin-right: .5em; }
+      h3 { font-size: 15px; margin: 26px 0 8px; }
+
+      /* ---------- form ---------- */
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 28px; }
+      @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+      .field .flabel { display: block; font-weight: 700; margin-bottom: 6px; }
+      select {
+        width: 100%;
+        min-height: 44px;
+        padding: 8px 10px;
+        font: inherit;
+        color: var(--ink);
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 0;
+        appearance: auto;
+      }
+      .spec { margin-top: 6px; font-size: 13px; color: var(--ink-sub); }
+      .spec b { color: var(--ink); font-size: 15px; }
+      .oc-label { display: block; font-weight: 700; margin: 14px 0 6px; font-size: 14px; }
+      .seg { display: flex; }
+      .seg button {
+        flex: 1;
+        min-height: 44px;
+        padding: 8px 4px;
+        font: inherit;
+        font-size: 14px;
+        background: var(--bg);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 0;
+        cursor: pointer;
+      }
+      .seg button + button { border-left: none; }
+      .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; font-weight: 700; }
+      .seg button:focus-visible, select:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+      .oc-note { font-size: 12.5px; color: var(--ink-faint); margin-top: 6px; }
+
+      /* ---------- GPU slots ---------- */
+      .gpu-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 28px; margin-top: 20px; }
+      @media (max-width: 640px) { .gpu-slots { grid-template-columns: 1fr; } }
+      .gpu-slot { border: 1px solid var(--line); padding: 14px 16px 16px; }
+      .gpu-slot .slot-title { font-weight: 700; margin: 0 0 8px; font-size: 14px; }
+      .gpu-slot .slot-title .slot-w { float: right; font-size: 15px; }
+      .gpu-total { margin-top: 14px; font-size: 14px; }
+      .gpu-total b { font-size: 16px; }
+
+      /* ---------- results ---------- */
+      .big3 { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); }
+      @media (max-width: 640px) { .big3 { grid-template-columns: 1fr; } }
+      .big3 > div { padding: 16px 18px; }
+      .big3 > div + div { border-left: 1px solid var(--line-soft); }
+      @media (max-width: 640px) {
+        .big3 > div + div { border-left: none; border-top: 1px solid var(--line-soft); }
+      }
+      .big3 .k { font-size: 13px; color: var(--ink-sub); font-weight: 700; }
+      .big3 .v { font-size: 34px; font-weight: 700; line-height: 1.25; }
+      .big3 .v small { font-size: 16px; font-weight: 700; }
+      .big3 .s { font-size: 12.5px; color: var(--ink-faint); }
+      .psu-line { margin-top: 12px; font-size: 14px; }
+      .psu-line b { font-size: 16px; }
+
+      /* ---------- tables ---------- */
+      table { width: 100%; border-collapse: collapse; font-size: 14px; }
+      th, td { border: 1px solid var(--line-soft); padding: 8px 10px; text-align: left; vertical-align: top; }
+      th { background: var(--panel); font-weight: 700; }
+      td.r, th.r { text-align: right; }
+      tr.total td { font-weight: 700; border-top: 2px solid var(--ink); background: var(--panel); }
+      .tbl-wrap { overflow-x: visible; }
+      @media (max-width: 640px) {
+        table { font-size: 12.5px; }
+        th, td { padding: 7px 6px; }
+      }
+      .mark { font-weight: 700; }
+      .muted { color: var(--ink-faint); }
+      .insufficient { font-weight: 700; }
+
+      /* ---------- notes ---------- */
+      .notes { font-size: 13.5px; color: var(--ink-sub); }
+      .notes li { margin-bottom: 6px; }
+      .notes ul, .assump ul { margin: 0; padding-left: 1.3em; }
+      .assump { font-size: 13.5px; color: var(--ink-sub); }
+      .assump li { margin-bottom: 6px; }
+      code, .formula { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .92em; color: var(--ink); }
+      footer { margin-top: 44px; border-top: 1px solid var(--line); padding-top: 14px; font-size: 12.5px; color: var(--ink-faint); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>PC消費電力・UPS計算機</h1>
+      <p class="lead">
+        CPUとGPUを選ぶと、<strong>推定消費電力</strong>・<strong>推奨電源ユニット容量</strong>・<strong>停電時にUPSで何分持つか</strong>を計算します。
+        CPUの電力は原則としてTDPではなくブースト時の実電力（IntelのPL2／AMDのPPT）基準です。OC（オーバークロック）設定も3段階で反映できます。
+        CPUは現行世代に加えて、Ryzen Threadripper（初代〜PRO 7000 WX）と旧世代（Core i7-2600K〜8700K、Ryzen 1000〜3000番台、FX、Core 2 Quad）も収録しています。これらブースト電力の公式値が無い機種は公式TDPを基準値とし、グループ名に「※TDP基準」と付けています。
+        GPUは<strong>1〜4枚</strong>まで、スロットごとに機種とOC設定を個別に選択できます（異機種の組み合わせもそのまま合計します）。Tesla／データセンター系、Radeon VIIやPro Duoなどの特殊・旧世代、ワークステーション系、Intel Arcも収録しています。
+      </p>
+
+      <!-- ============ 1. パーツ選択 ============ -->
+      <section aria-labelledby="h-select">
+        <h2 id="h-select"><span class="step">1</span>パーツを選ぶ</h2>
+        <div class="grid">
+          <div class="field">
+            <label class="flabel" for="cpu">CPU</label>
+            <select id="cpu"></select>
+            <p class="spec" id="cpu-spec"></p>
+            <span class="oc-label" id="cpu-oc-label">CPUのOC設定</span>
+            <div class="seg" role="group" aria-labelledby="cpu-oc-label" id="cpu-oc">
+              <button type="button" data-oc="0" aria-pressed="true">定格</button>
+              <button type="button" data-oc="1" aria-pressed="false">軽OC</button>
+              <button type="button" data-oc="2" aria-pressed="false">盛りOC</button>
+            </div>
+            <p class="oc-note">軽OC：電力リミット緩和（×1.10）／盛りOC：リミット大幅緩和＋電圧盛り（×1.25）として計算。いずれも<strong>目安</strong>です。</p>
+          </div>
+          <div class="field">
+            <span class="flabel" id="gpu-count-label">GPUの枚数</span>
+            <div class="seg" role="group" aria-labelledby="gpu-count-label" id="gpu-count">
+              <button type="button" data-count="1" aria-pressed="true">1枚</button>
+              <button type="button" data-count="2" aria-pressed="false">2枚</button>
+              <button type="button" data-count="3" aria-pressed="false">3枚</button>
+              <button type="button" data-count="4" aria-pressed="false">4枚</button>
+            </div>
+            <p class="oc-note">枚数を選ぶと、その枚数分のスロットが下に並びます。各スロットで機種とOC設定を個別に選べます（例：RTX 3060 ＋ RTX 5090 のような異機種の組み合わせもそのまま合計します）。ゲーム用途のマルチGPU（SLI／CrossFire）は現在のゲームではほぼ非対応のため、<strong>2枚以上の計算は主にAI・計算・レンダリング用途向けの目安</strong>です。Tesla等のデータセンター系は画面出力がなく、通常のPCとは冷却・電源コネクタも異なります。</p>
+            <p class="oc-note">GPUのOC係数 ― 軽OC：Power Limit +10%（×1.10）／盛りOC：Power Limit +20%（×1.20）として計算。いずれも<strong>目安</strong>です。</p>
+          </div>
+        </div>
+
+        <div class="gpu-slots" id="gpu-slots"></div>
+        <p class="gpu-total" id="gpu-total"></p>
+
+        <h3>その他のパーツ（固定値として加算）</h3>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">パーツ</th><th scope="col" class="r">消費電力（目安）</th></tr>
+            </thead>
+            <tbody id="others-body"></tbody>
+          </table>
+        </div>
+        <p class="oc-note">一般的なゲーミングPCの構成を想定した代表値です。実際の構成（ストレージ本数、ファン数、水冷ポンプ等）で前後します。</p>
+      </section>
+
+      <!-- ============ 2. 結果 ============ -->
+      <section aria-labelledby="h-result">
+        <h2 id="h-result"><span class="step">2</span>計算結果</h2>
+
+        <div class="big3" aria-live="polite">
+          <div>
+            <div class="k">推定消費電力（ゲーム時）</div>
+            <div class="v num"><span id="r-game">―</span><small> W</small></div>
+            <div class="s">コンセント側（電源効率90%で換算） <span class="num" id="r-game-wall">―</span> W</div>
+          </div>
+          <div>
+            <div class="k">推定消費電力（フル負荷時）</div>
+            <div class="v num"><span id="r-full">―</span><small> W</small></div>
+            <div class="s">コンセント側（電源効率90%で換算） <span class="num" id="r-full-wall">―</span> W</div>
+          </div>
+          <div>
+            <div class="k">推奨電源ユニット</div>
+            <div class="v num"><span id="r-psu">―</span><small> W</small></div>
+            <div class="s">フル負荷 × 1.3 の余裕を見た標準容量</div>
+          </div>
+        </div>
+
+        <h3>消費電力の内訳</h3>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">項目</th>
+                <th scope="col" class="r">定格時の最大</th>
+                <th scope="col" class="r">ゲーム時</th>
+                <th scope="col" class="r">フル負荷時</th>
+              </tr>
+            </thead>
+            <tbody id="breakdown-body"></tbody>
+          </table>
+        </div>
+        <p class="oc-note">「ゲーム時」はGPUフル稼働・CPUはブースト電力の6割程度という一般的なゲーム負荷の想定です。タイトルや設定で大きく変わります。</p>
+
+        <h3>UPSで何分持つか（停電時）</h3>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">UPSのクラス（代表例）</th>
+                <th scope="col" class="r">定格出力</th>
+                <th scope="col" class="r">バッテリー容量</th>
+                <th scope="col" class="r">ゲーム時</th>
+                <th scope="col" class="r">フル負荷時</th>
+              </tr>
+            </thead>
+            <tbody id="ups-body"></tbody>
+          </table>
+        </div>
+        <p class="oc-note">
+          判定：<span class="mark">○</span> 10分以上（安全にシャットダウンできる）／
+          <span class="mark">△</span> 5〜10分（急いで保存・終了）／
+          <span class="mark">×</span> 5分未満、または出力不足。
+          バッテリー容量は各クラスの代表値で、製品ごとに大きく異なります。モニター等の周辺機器は含みません（モニター1台で +20〜40W 程度を見てください）。
+        </p>
+
+        <h3>OCで増える電気代（目安）</h3>
+        <p id="cost-line" style="margin:0"></p>
+        <p class="oc-note">前提：ゲーム利用 3時間/日 × 30日、電気料金単価 31円/kWh（目安）。OCを切った状態（両方とも定格）との差分です。</p>
+      </section>
+
+      <!-- ============ 3. 前提 ============ -->
+      <section aria-labelledby="h-assump">
+        <h2 id="h-assump"><span class="step">3</span>計算の前提・注意</h2>
+        <div class="assump">
+          <ul>
+            <li>CPU電力 ＝ ブースト時電力（Intel：PL2／最大ターボパワー、AMD：PPT、いずれも公式スペック）× OC係数。現行世代ではTDPは熱設計の指標で実消費電力とは異なるため使っていません。</li>
+            <li>TDP基準の機種（グループ名に「※TDP基準」と付けた Ryzen Threadripper と旧世代CPU）― これらの世代にはブースト電力（PL2／PPT）の公式値が無いため、公式TDPを基準値として × OC係数 で計算しています。TDPは実消費電力の上限ではないので、実際のブースト時は表示より大きくなる場合があります。推測でブースト値を補ってはいません。</li>
+            <li>GPU電力 ＝ 各スロットの「公式スペックの消費電力（NVIDIA：TGP／最大消費電力、AMD：TBP、Intel：Total Board Power）× そのスロットのOC係数」の合計。Tesla／A100／H100などはPCIe版とSXM版で電力が異なるため分けて収録しています。</li>
+            <li>複数GPU ― スロットごとに異なる機種を選べます（異機種の組み合わせもそのまま合計します）。ゲーム用途のマルチGPU（SLI／CrossFire）は現在のゲームではほぼ非対応です。2枚以上の結果は主にAI・計算・レンダリング用途で全カードに負荷がかかる場合の目安として見てください。Radeon Pro Duo（Fiji／Polaris）とTesla K80は1枚の中にGPUを2基搭載するデュアルGPUカードで、表示電力はカード1枚あたりです。</li>
+            <li>OC係数 ― CPU：軽OC ×1.10、盛りOC ×1.25／GPU：軽OC ×1.10、盛りOC ×1.20。<strong>OC時の電力は設定・個体・冷却で大きくブレるため、この係数は目安です。</strong>実測値ではありません。</li>
+            <li>ゲーム時 ＝ CPU × 0.6 ＋ GPU × 1.0 ＋ その他 × 0.8／フル負荷時 ＝ 全パーツ最大の合計。</li>
+            <li>コンセント側電力 ＝ DC側電力 ÷ 0.90（80 PLUS Gold級の変換効率を想定）。</li>
+            <li>推奨電源容量 ＝ フル負荷時（DC）× 1.3 以上になる最小の標準容量（550／650／750／850／1000／1200／1600W）。GPUの瞬間的な電力スパイクへの余裕も含みます。</li>
+            <li>UPS駆動時間（分）＝ バッテリー容量（Wh）× 0.6 ÷ コンセント側負荷（W）× 60。係数0.6はインバーター効率と鉛電池の放電特性をまとめた目安です。負荷がUPSの定格出力を超える場合は「出力不足」としています。</li>
+            <li>電気代 ＝ 増加分（W）× 3時間 × 30日 ÷ 1000 × 31円/kWh。</li>
+            <li>数値はすべて目安です。購入判断の前には各メーカーの公式スペックと、実際の使用環境（室温、ケースエアフロー、電源の経年）を確認してください。</li>
+          </ul>
+        </div>
+      </section>
+
+      <footer>
+        PC消費電力・UPS計算機 ― 入力はこのページ内でのみ使われ、保存・送信はされません。
+      </footer>
+    </main>
+
+    <script>
+      // ===== データ（公式スペック） =====
+      // CPU: boost = ブースト時電力。Intel は PL2（最大ターボパワー）、AMD は PPT。
+      // tdp: true の機種（Threadripper・旧世代）はブースト電力の公式値が無いため公式TDPを基準値として収録。
+      var CPUS = [
+        { group: "Intel Core Ultra（Arrow Lake）", items: [
+          { name: "Core Ultra 9 285K", boost: 250 },
+          { name: "Core Ultra 9 285", boost: 182 },
+          { name: "Core Ultra 7 265K", boost: 250 },
+          { name: "Core Ultra 7 265", boost: 182 },
+          { name: "Core Ultra 5 245K", boost: 159 },
+          { name: "Core Ultra 5 225", boost: 121 }
+        ]},
+        { group: "Intel Core（第13・14世代）", items: [
+          { name: "Core i9-14900K", boost: 253 },
+          { name: "Core i7-14700K", boost: 219 },
+          { name: "Core i7-14700", boost: 219 },
+          { name: "Core i5-14600K", boost: 181 },
+          { name: "Core i9-13900K", boost: 253 },
+          { name: "Core i7-13700K", boost: 219 },
+          { name: "Core i5-13600K", boost: 181 },
+          { name: "Core i5-14400F", boost: 148 }
+        ]},
+        { group: "Intel Core（第12世代）", items: [
+          { name: "Core i9-12900K", boost: 241 },
+          { name: "Core i7-12700K", boost: 190 },
+          { name: "Core i7-12700", boost: 180 },
+          { name: "Core i5-12600K", boost: 150 },
+          { name: "Core i5-12400F", boost: 117 }
+        ]},
+        { group: "AMD Ryzen 9000（Zen 5）", items: [
+          { name: "Ryzen 9 9950X3D", boost: 200 },
+          { name: "Ryzen 9 9950X", boost: 200 },
+          { name: "Ryzen 9 9900X3D", boost: 162 },
+          { name: "Ryzen 9 9900X", boost: 162 },
+          { name: "Ryzen 7 9800X3D", boost: 162 },
+          { name: "Ryzen 7 9700X", boost: 88 },
+          { name: "Ryzen 5 9600X", boost: 88 }
+        ]},
+        { group: "AMD Ryzen 7000（Zen 4）", items: [
+          { name: "Ryzen 9 7950X3D", boost: 162 },
+          { name: "Ryzen 9 7950X", boost: 230 },
+          { name: "Ryzen 9 7900X3D", boost: 162 },
+          { name: "Ryzen 9 7900X", boost: 230 },
+          { name: "Ryzen 7 7800X3D", boost: 162 },
+          { name: "Ryzen 7 7700X", boost: 142 },
+          { name: "Ryzen 7 7700", boost: 88 },
+          { name: "Ryzen 5 7600X", boost: 142 },
+          { name: "Ryzen 5 7600", boost: 88 }
+        ]},
+        { group: "AMD Ryzen 5000（Zen 3）", items: [
+          { name: "Ryzen 9 5950X", boost: 142 },
+          { name: "Ryzen 9 5900X", boost: 142 },
+          { name: "Ryzen 7 5800X3D", boost: 142 },
+          { name: "Ryzen 7 5800X", boost: 142 },
+          { name: "Ryzen 7 5700X", boost: 88 },
+          { name: "Ryzen 5 5600X", boost: 88 },
+          { name: "Ryzen 5 5600", boost: 88 }
+        ]},
+        { group: "AMD Ryzen Threadripper（スリッパ）※TDP基準", items: [
+          { name: "Ryzen Threadripper PRO 7995WX", boost: 350, tdp: true },
+          { name: "Ryzen Threadripper PRO 7985WX", boost: 350, tdp: true },
+          { name: "Ryzen Threadripper PRO 7975WX", boost: 350, tdp: true },
+          { name: "Ryzen Threadripper PRO 7965WX", boost: 350, tdp: true },
+          { name: "Ryzen Threadripper PRO 7955WX", boost: 350, tdp: true },
+          { name: "Ryzen Threadripper PRO 7945WX", boost: 350, tdp: true },
+          { name: "Ryzen Threadripper 7980X", boost: 350, tdp: true },
+          { name: "Ryzen Threadripper 7970X", boost: 350, tdp: true },
+          { name: "Ryzen Threadripper 7960X", boost: 350, tdp: true },
+          { name: "Ryzen Threadripper PRO 5995WX", boost: 280, tdp: true },
+          { name: "Ryzen Threadripper PRO 5975WX", boost: 280, tdp: true },
+          { name: "Ryzen Threadripper PRO 5965WX", boost: 280, tdp: true },
+          { name: "Ryzen Threadripper 3990X", boost: 280, tdp: true },
+          { name: "Ryzen Threadripper 3970X", boost: 280, tdp: true },
+          { name: "Ryzen Threadripper 3960X", boost: 280, tdp: true },
+          { name: "Ryzen Threadripper 2990WX", boost: 250, tdp: true },
+          { name: "Ryzen Threadripper 2970WX", boost: 250, tdp: true },
+          { name: "Ryzen Threadripper 2950X", boost: 180, tdp: true },
+          { name: "Ryzen Threadripper 1950X", boost: 180, tdp: true },
+          { name: "Ryzen Threadripper 1920X", boost: 180, tdp: true },
+          { name: "Ryzen Threadripper 1900X", boost: 180, tdp: true }
+        ]},
+        { group: "Intel Core（旧世代）※TDP基準", items: [
+          { name: "Core i7-8700K", boost: 95, tdp: true },
+          { name: "Core i7-7700K", boost: 91, tdp: true },
+          { name: "Core i7-6700K", boost: 91, tdp: true },
+          { name: "Core i7-4790K", boost: 88, tdp: true },
+          { name: "Core i7-3770K", boost: 77, tdp: true },
+          { name: "Core i7-2600K", boost: 95, tdp: true },
+          { name: "Core 2 Quad Q6600（G0）", boost: 95, tdp: true }
+        ]},
+        { group: "AMD Ryzen 3000（Zen 2）※TDP基準", items: [
+          { name: "Ryzen 9 3900X", boost: 105, tdp: true },
+          { name: "Ryzen 7 3700X", boost: 65, tdp: true },
+          { name: "Ryzen 5 3600", boost: 65, tdp: true }
+        ]},
+        { group: "AMD Ryzen 1000・2000（Zen／Zen+）※TDP基準", items: [
+          { name: "Ryzen 7 2700X", boost: 105, tdp: true },
+          { name: "Ryzen 5 2600", boost: 65, tdp: true },
+          { name: "Ryzen 7 1800X", boost: 95, tdp: true },
+          { name: "Ryzen 7 1700", boost: 65, tdp: true },
+          { name: "Ryzen 5 1600", boost: 65, tdp: true }
+        ]},
+        { group: "AMD FX ※TDP基準", items: [
+          { name: "FX-8350", boost: 125, tdp: true }
+        ]}
+      ];
+
+      // GPU: tgp = 公式消費電力（NVIDIA: TGP / AMD: TBP）
+      var GPUS = [
+        { group: "NVIDIA GeForce RTX 50", items: [
+          { name: "RTX 5090", tgp: 575 },
+          { name: "RTX 5080", tgp: 360 },
+          { name: "RTX 5070 Ti", tgp: 300 },
+          { name: "RTX 5070", tgp: 250 },
+          { name: "RTX 5060 Ti", tgp: 180 },
+          { name: "RTX 5060", tgp: 145 },
+          { name: "RTX 5050", tgp: 130 }
+        ]},
+        { group: "NVIDIA GeForce RTX 40", items: [
+          { name: "RTX 4090", tgp: 450 },
+          { name: "RTX 4080 SUPER", tgp: 320 },
+          { name: "RTX 4080", tgp: 320 },
+          { name: "RTX 4070 Ti SUPER", tgp: 285 },
+          { name: "RTX 4070 Ti", tgp: 285 },
+          { name: "RTX 4070 SUPER", tgp: 220 },
+          { name: "RTX 4070", tgp: 200 },
+          { name: "RTX 4060 Ti", tgp: 160 },
+          { name: "RTX 4060", tgp: 115 }
+        ]},
+        { group: "NVIDIA GeForce RTX 30", items: [
+          { name: "RTX 3090 Ti", tgp: 450 },
+          { name: "RTX 3090", tgp: 350 },
+          { name: "RTX 3080 Ti", tgp: 350 },
+          { name: "RTX 3080", tgp: 320 },
+          { name: "RTX 3070 Ti", tgp: 290 },
+          { name: "RTX 3070", tgp: 220 },
+          { name: "RTX 3060 Ti", tgp: 200 },
+          { name: "RTX 3060", tgp: 170 },
+          { name: "RTX 3050", tgp: 130 }
+        ]},
+        { group: "AMD Radeon RX 9000", items: [
+          { name: "RX 9070 XT", tgp: 304 },
+          { name: "RX 9070", tgp: 220 },
+          { name: "RX 9060 XT（16GB）", tgp: 182 },
+          { name: "RX 9060 XT（8GB）", tgp: 182 },
+          { name: "RX 9060", tgp: 132 }
+        ]},
+        { group: "AMD Radeon RX 7000", items: [
+          { name: "RX 7900 XTX", tgp: 355 },
+          { name: "RX 7900 XT", tgp: 315 },
+          { name: "RX 7900 GRE", tgp: 260 },
+          { name: "RX 7800 XT", tgp: 263 },
+          { name: "RX 7700 XT", tgp: 245 },
+          { name: "RX 7600 XT", tgp: 190 },
+          { name: "RX 7600", tgp: 165 }
+        ]},
+        { group: "AMD Radeon RX 6000", items: [
+          { name: "RX 6950 XT", tgp: 335 },
+          { name: "RX 6900 XT", tgp: 300 },
+          { name: "RX 6800 XT", tgp: 300 },
+          { name: "RX 6800", tgp: 250 },
+          { name: "RX 6750 XT", tgp: 250 },
+          { name: "RX 6700 XT", tgp: 230 },
+          { name: "RX 6650 XT", tgp: 180 },
+          { name: "RX 6600 XT", tgp: 160 },
+          { name: "RX 6600", tgp: 132 },
+          { name: "RX 6500 XT", tgp: 107 }
+        ]},
+        { group: "NVIDIA Tesla / データセンター", items: [
+          { name: "Tesla T4", tgp: 70 },
+          { name: "Tesla P100（PCIe）", tgp: 250 },
+          { name: "Tesla P100（SXM）", tgp: 300 },
+          { name: "Tesla V100（PCIe）", tgp: 250 },
+          { name: "Tesla V100（SXM）", tgp: 300 },
+          { name: "A100（PCIe）", tgp: 250 },
+          { name: "A100（SXM）", tgp: 400 },
+          { name: "H100（PCIe）", tgp: 350 },
+          { name: "H100（SXM）", tgp: 700 },
+          { name: "Tesla M40", tgp: 250 },
+          { name: "Tesla K80（デュアルGPU）", tgp: 300 }
+        ]},
+        { group: "NVIDIA ワークステーション（RTX A / Ada）", items: [
+          { name: "RTX A4000", tgp: 140 },
+          { name: "RTX A5000", tgp: 230 },
+          { name: "RTX A6000", tgp: 300 },
+          { name: "RTX 6000 Ada", tgp: 300 }
+        ]},
+        { group: "AMD Radeon 特殊・旧世代（Vega / Pro Duo）", items: [
+          { name: "Radeon VII", tgp: 300 },
+          { name: "Radeon Pro Duo（Fiji）", tgp: 350 },
+          { name: "Radeon Pro Duo（Polaris）", tgp: 250 },
+          { name: "RX Vega 64", tgp: 295 },
+          { name: "RX Vega 56", tgp: 210 }
+        ]},
+        { group: "Intel Arc", items: [
+          { name: "Arc B580", tgp: 190 },
+          { name: "Arc A770", tgp: 225 },
+          { name: "Arc A750", tgp: 225 }
+        ]},
+        { group: "その他", items: [
+          { name: "グラフィックボードなし（内蔵GPU）", tgp: 0 }
+        ]}
+      ];
+
+      // その他のパーツ（固定値・目安）
+      var OTHERS = [
+        { name: "マザーボード", w: 35 },
+        { name: "メモリ（DDR5 16GB × 2）", w: 10 },
+        { name: "ストレージ（NVMe SSD × 1）", w: 8 },
+        { name: "ケースファン × 3 ＋ CPUクーラー", w: 12 },
+        { name: "USB機器・その他", w: 10 }
+      ];
+      var OTHERS_TOTAL = OTHERS.reduce(function (s, o) { return s + o.w; }, 0); // 75W
+
+      // UPSの代表クラス（バッテリー容量は代表値・目安）
+      var UPS_CLASSES = [
+        { name: "小型・エントリー（例：350〜500VA級）", va: 500, w: 300, wh: 60 },
+        { name: "ミドル（例：550VA級）", va: 550, w: 330, wh: 84 },
+        { name: "ミドル（例：750VA級）", va: 750, w: 450, wh: 108 },
+        { name: "ハイ（例：1000VA級）", va: 1000, w: 600, wh: 168 },
+        { name: "大容量（例：1500VA級）", va: 1500, w: 900, wh: 216 }
+      ];
+
+      var PSU_SIZES = [550, 650, 750, 850, 1000, 1200, 1600];
+      var CPU_OC_MULT = [1.0, 1.10, 1.25];
+      var GPU_OC_MULT = [1.0, 1.10, 1.20];
+      var OC_NAMES = ["定格", "軽OC", "盛りOC"];
+      var EFFICIENCY = 0.90;   // 電源変換効率（80 PLUS Gold想定）
+      var UPS_FACTOR = 0.6;    // UPS実効係数（インバーター効率＋放電特性）
+      var YEN_PER_KWH = 31;    // 電気料金単価（目安）
+      var GAME_HOURS_PER_MONTH = 3 * 30; // ゲーム3時間/日 × 30日
+
+      // ===== 状態 =====
+      // GPUはスロットごとに機種とOCを個別に持つ（最大4スロット、表示は gpuCount 枚分）
+      var DEFAULT_GPU = "RTX 4070 SUPER";
+      var state = {
+        cpuOC: 0,
+        gpuCount: 1,
+        gpuSlots: [
+          { name: DEFAULT_GPU, oc: 0 },
+          { name: DEFAULT_GPU, oc: 0 },
+          { name: DEFAULT_GPU, oc: 0 },
+          { name: DEFAULT_GPU, oc: 0 }
+        ]
+      };
+
+      // ===== セレクト構築 =====
+      function buildSelect(el, groups, valueKey) {
+        groups.forEach(function (g) {
+          var og = document.createElement("optgroup");
+          og.label = g.group;
+          g.items.forEach(function (it) {
+            var op = document.createElement("option");
+            op.textContent = it.name;
+            op.value = it.name;
+            og.appendChild(op);
+          });
+          el.appendChild(og);
+        });
+      }
+      function findItem(groups, name) {
+        for (var i = 0; i < groups.length; i++) {
+          for (var j = 0; j < groups[i].items.length; j++) {
+            if (groups[i].items[j].name === name) return groups[i].items[j];
+          }
+        }
+        return groups[0].items[0];
+      }
+
+      var cpuSel = document.getElementById("cpu");
+      buildSelect(cpuSel, CPUS);
+      cpuSel.value = "Ryzen 7 7800X3D";
+
+      // ===== GPUスロット構築 =====
+      var slotsBox = document.getElementById("gpu-slots");
+      var slotEls = [];
+      state.gpuSlots.forEach(function (slot, idx) {
+        var card = document.createElement("div");
+        card.className = "gpu-slot";
+
+        var title = document.createElement("p");
+        title.className = "slot-title";
+        title.innerHTML = "GPU " + (idx + 1) + "<span class=\"slot-w num\"></span>";
+        card.appendChild(title);
+
+        var sel = document.createElement("select");
+        sel.id = "gpu-" + idx;
+        sel.setAttribute("aria-label", "GPU " + (idx + 1) + " の機種");
+        buildSelect(sel, GPUS);
+        sel.value = slot.name;
+        card.appendChild(sel);
+
+        var spec = document.createElement("p");
+        spec.className = "spec";
+        card.appendChild(spec);
+
+        var ocLabel = document.createElement("span");
+        ocLabel.className = "oc-label";
+        ocLabel.id = "gpu-oc-label-" + idx;
+        ocLabel.textContent = "GPU " + (idx + 1) + " のOC設定";
+        card.appendChild(ocLabel);
+
+        var seg = document.createElement("div");
+        seg.className = "seg";
+        seg.setAttribute("role", "group");
+        seg.setAttribute("aria-labelledby", ocLabel.id);
+        OC_NAMES.forEach(function (n, ocIdx) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.textContent = n;
+          b.setAttribute("data-oc", ocIdx);
+          b.setAttribute("aria-pressed", ocIdx === slot.oc ? "true" : "false");
+          b.addEventListener("click", function () {
+            slot.oc = ocIdx;
+            seg.querySelectorAll("button").forEach(function (x) {
+              x.setAttribute("aria-pressed", x === b ? "true" : "false");
+            });
+            render();
+          });
+          seg.appendChild(b);
+        });
+        card.appendChild(seg);
+
+        sel.addEventListener("change", function () {
+          slot.name = sel.value;
+          render();
+        });
+
+        slotsBox.appendChild(card);
+        slotEls.push({ card: card, sel: sel, spec: spec, w: title.querySelector(".slot-w") });
+      });
+
+      function updateSlotVisibility() {
+        slotEls.forEach(function (s, i) {
+          s.card.style.display = i < state.gpuCount ? "" : "none";
+        });
+      }
+
+      // その他パーツ表
+      var othersBody = document.getElementById("others-body");
+      OTHERS.forEach(function (o) {
+        var tr = document.createElement("tr");
+        tr.innerHTML = "<td>" + o.name + "</td><td class=\"r num\">" + o.w + " W</td>";
+        othersBody.appendChild(tr);
+      });
+      var trTotal = document.createElement("tr");
+      trTotal.className = "total";
+      trTotal.innerHTML = "<td>その他 合計</td><td class=\"r num\">" + OTHERS_TOTAL + " W</td>";
+      othersBody.appendChild(trTotal);
+
+      // ===== OCセグメント =====
+      function bindSeg(id, key) {
+        var box = document.getElementById(id);
+        var btns = box.querySelectorAll("button");
+        btns.forEach(function (b) {
+          b.addEventListener("click", function () {
+            state[key] = parseInt(b.getAttribute("data-oc"), 10);
+            btns.forEach(function (x) {
+              x.setAttribute("aria-pressed", x === b ? "true" : "false");
+            });
+            render();
+          });
+        });
+      }
+      bindSeg("cpu-oc", "cpuOC");
+      // GPU枚数セグメント
+      (function bindGpuCount() {
+        var box = document.getElementById("gpu-count");
+        var btns = box.querySelectorAll("button");
+        btns.forEach(function (b) {
+          b.addEventListener("click", function () {
+            state.gpuCount = parseInt(b.getAttribute("data-count"), 10);
+            btns.forEach(function (x) {
+              x.setAttribute("aria-pressed", x === b ? "true" : "false");
+            });
+            updateSlotVisibility();
+            render();
+          });
+        });
+      })();
+      cpuSel.addEventListener("change", render);
+
+      // ===== 計算と描画 =====
+      function fmt(n) { return Math.round(n).toLocaleString("ja-JP"); }
+
+      function upsCell(wallW, ups) {
+        if (wallW > ups.w) return "<span class=\"insufficient\">× 出力不足</span>";
+        var min = Math.floor(ups.wh * UPS_FACTOR / wallW * 60);
+        var mark = min >= 10 ? "○" : (min >= 5 ? "△" : "×");
+        return "<span class=\"mark\">" + mark + "</span> 約" + min + "分";
+      }
+
+      function render() {
+        var cpu = findItem(CPUS, cpuSel.value);
+        var cpuMult = CPU_OC_MULT[state.cpuOC];
+
+        var cpuW = cpu.boost * cpuMult;
+
+        // スロットごとのGPU電力（機種電力 × そのスロットのOC係数）
+        var slotData = [];
+        var gpuW = 0;
+        var gpuStockW = 0;
+        var anyGpuOC = false;
+        for (var si = 0; si < state.gpuCount; si++) {
+          var slot = state.gpuSlots[si];
+          var g = findItem(GPUS, slot.name);
+          var w = g.tgp * GPU_OC_MULT[slot.oc];
+          slotData.push({ slot: slot, gpu: g, w: w });
+          gpuW += w;
+          gpuStockW += g.tgp;
+          if (slot.oc > 0) anyGpuOC = true;
+        }
+
+        var gameDC = cpuW * 0.6 + gpuW * 1.0 + OTHERS_TOTAL * 0.8;
+        var fullDC = cpuW + gpuW + OTHERS_TOTAL;
+        var gameWall = gameDC / EFFICIENCY;
+        var fullWall = fullDC / EFFICIENCY;
+
+        // 選択中スペック表示
+        document.getElementById("cpu-spec").innerHTML =
+          (cpu.tdp
+            ? "TDP（この世代はブースト電力の公式値が無いためTDP基準。実際の消費電力はこれを超える場合があります）： 定格 <b class=\"num\">" + cpu.boost + " W</b>"
+            : "ブースト時電力（PPT/PL2）： 定格 <b class=\"num\">" + cpu.boost + " W</b>") +
+          (state.cpuOC > 0 ? " → " + OC_NAMES[state.cpuOC] + " <b class=\"num\">" + fmt(cpuW) + " W</b>（目安）" : "");
+        slotData.forEach(function (d, i) {
+          var el = slotEls[i];
+          el.w.textContent = fmt(d.w) + " W";
+          el.spec.innerHTML =
+            d.gpu.tgp === 0
+              ? "グラフィックボードなし（CPU内蔵GPUを使用）"
+              : "消費電力（TGP/TBP）： 定格 <b class=\"num\">" + d.gpu.tgp + " W</b>" +
+                (d.slot.oc > 0 ? " → " + OC_NAMES[d.slot.oc] + " <b class=\"num\">" + fmt(d.w) + " W</b>（目安）" : "");
+        });
+        var totalEl = document.getElementById("gpu-total");
+        totalEl.style.display = state.gpuCount > 1 ? "" : "none";
+        totalEl.innerHTML =
+          state.gpuCount > 1
+            ? "GPU合計（" + state.gpuCount + "スロット）： <b class=\"num\">" + fmt(gpuW) + " W</b>" + (anyGpuOC ? "（OC込み）" : "")
+            : "";
+
+        // 結果サマリー
+        document.getElementById("r-game").textContent = fmt(gameDC);
+        document.getElementById("r-full").textContent = fmt(fullDC);
+        document.getElementById("r-game-wall").textContent = fmt(gameWall);
+        document.getElementById("r-full-wall").textContent = fmt(fullWall);
+
+        var need = fullDC * 1.3;
+        var psu = PSU_SIZES[PSU_SIZES.length - 1];
+        for (var i = 0; i < PSU_SIZES.length; i++) {
+          if (PSU_SIZES[i] >= need) { psu = PSU_SIZES[i]; break; }
+        }
+        document.getElementById("r-psu").textContent = fmt(psu);
+
+        // 内訳表（GPUはスロットごとに行を分ける）
+        var rows = [
+          { name: "CPU（" + cpu.name + (state.cpuOC > 0 ? "・" + OC_NAMES[state.cpuOC] : "") + "）",
+            max: cpuW, game: cpuW * 0.6, full: cpuW }
+        ];
+        slotData.forEach(function (d, i) {
+          rows.push({
+            name: "GPU " + (i + 1) + "（" + d.gpu.name + (d.slot.oc > 0 ? "・" + OC_NAMES[d.slot.oc] : "") + "）",
+            max: d.w, game: d.w, full: d.w
+          });
+        });
+        if (state.gpuCount > 1) {
+          rows.push({ name: "GPU 合計（" + state.gpuCount + "スロット）", max: gpuW, game: gpuW, full: gpuW, subtotal: true });
+        }
+        rows.push({ name: "その他（マザーボード・メモリ・SSD・ファン等）",
+          max: OTHERS_TOTAL, game: OTHERS_TOTAL * 0.8, full: OTHERS_TOTAL });
+        var bb = document.getElementById("breakdown-body");
+        bb.innerHTML = "";
+        rows.forEach(function (r) {
+          var tr = document.createElement("tr");
+          if (r.subtotal) tr.style.fontWeight = "700";
+          tr.innerHTML = "<td>" + r.name + "</td>" +
+            "<td class=\"r num\">" + fmt(r.max) + " W</td>" +
+            "<td class=\"r num\">" + fmt(r.game) + " W</td>" +
+            "<td class=\"r num\">" + fmt(r.full) + " W</td>";
+          bb.appendChild(tr);
+        });
+        var trT = document.createElement("tr");
+        trT.className = "total";
+        trT.innerHTML = "<td>合計（DC側）</td>" +
+          "<td class=\"r num\">" + fmt(cpuW + gpuW + OTHERS_TOTAL) + " W</td>" +
+          "<td class=\"r num\">" + fmt(gameDC) + " W</td>" +
+          "<td class=\"r num\">" + fmt(fullDC) + " W</td>";
+        bb.appendChild(trT);
+
+        // UPS表
+        var ub = document.getElementById("ups-body");
+        ub.innerHTML = "";
+        UPS_CLASSES.forEach(function (u) {
+          var tr = document.createElement("tr");
+          tr.innerHTML = "<td>" + u.name + "</td>" +
+            "<td class=\"r num\">" + fmt(u.w) + " W</td>" +
+            "<td class=\"r num\">約" + u.wh + " Wh</td>" +
+            "<td class=\"r\">" + upsCell(gameWall, u) + "</td>" +
+            "<td class=\"r\">" + upsCell(fullWall, u) + "</td>";
+          ub.appendChild(tr);
+        });
+
+        // 電気代（OCの増加分）― 定格比較は同じスロット構成で計算
+        var stockGameDC = cpu.boost * 0.6 + gpuStockW * 1.0 + OTHERS_TOTAL * 0.8;
+        var deltaW = (gameDC - stockGameDC) / EFFICIENCY; // コンセント側の増加分
+        var deltaYen = deltaW * GAME_HOURS_PER_MONTH / 1000 * YEN_PER_KWH;
+        var totalYen = (gameWall * GAME_HOURS_PER_MONTH / 1000) * YEN_PER_KWH;
+        var costEl = document.getElementById("cost-line");
+        if (state.cpuOC === 0 && !anyGpuOC) {
+          costEl.innerHTML = "現在は定格設定です。OCすると、ゲーム時の消費電力と電気代がここに表示されます。" +
+            "（参考： 定格・ゲーム時の電気代は月あたり約 <strong class=\"num\">" + fmt(totalYen) + " 円</strong>）";
+        } else {
+          costEl.innerHTML = "OCによる増加分： ゲーム時 <strong class=\"num\">+" + fmt(deltaW) + " W</strong>（コンセント側）" +
+            " → 電気代は月あたり約 <strong class=\"num\">+" + fmt(deltaYen) + " 円</strong>。" +
+            "現在の設定でのゲーム時の電気代は月あたり約 <strong class=\"num\">" + fmt(totalYen) + " 円</strong>です。" +
+            "増えた電力はほぼそのまま熱になるため、ケース内温度と冷却ファンの騒音も上がります。";
+        }
+      }
+
+      updateSlotVisibility();
+      render();
+    </script>
+  </body>
+</html>
